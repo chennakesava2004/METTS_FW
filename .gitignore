@@ -1,0 +1,11 @@
+**/build/
+**/*.elf
+**/*.map
+**/*.o
+**/*.obj
+**/*.lst
+**/*.bak
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
