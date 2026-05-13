@@ -67,7 +67,7 @@ void readSunstar()
 
             for(j = 0 ;j < MAX_SUNSTAR_REGISTERS; j++)
             {  
-                elm_value[j] = (readModbus(Sunstar_register_details[j].name, Sunstar_register_details[j].address, i, 2, Sunstar_register_details[j].type, SUNSTAR, sun_slaveid) / (Sunstar_register_details[j].scaling_factor))*(1.24);
+                elm_value[j] = readModbus(Sunstar_register_details[j].name, Sunstar_register_details[j].address, i, 2, Sunstar_register_details[j].type, SUNSTAR, sun_slaveid) / (Sunstar_register_details[j].scaling_factor);
                     mst_nb_delay(50);
             }
           // vTaskDelay((delayRS485 * 60 * 1000) / portTICK_RATE_MS); 

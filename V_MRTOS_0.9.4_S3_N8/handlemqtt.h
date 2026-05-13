@@ -21,8 +21,7 @@ extern bool server_base_flag[MAX_SLAVES + 1];
 
 extern SemaphoreHandle_t rs485Semaphore;
 
-void elmRelaystatus_single(JsonDocument& doc);
-void elmRelaystatus_multi(JsonDocument& doc) ;
+
 
 #define RELAY_PIN 26
 
@@ -79,7 +78,7 @@ extern PubSubClient client;
 extern bool relaystatus;
 
 //ENUMs for mqtt handling
-enum Commandtype { RELAY_CONTROL, FIRMWARE_UPDATE, RECHARGE_BALANCE, DAILY_CHARGE, CLEAR_BALANCE, FACTORY_RESET, POLLING_INTERVAL, DEVICE_STATUS, Happy_Hour, CLEAR_HAPPYHOUR, Happy_Day, EB_Terrif, DG_Terrif, Slave_ID, UNKNOWN_COMMAND, EB_Load_Setting, DG_Load_Setting};
+enum Commandtype { RELAY_CONTROL, FIRMWARE_UPDATE, RECHARGE_BALANCE, DAILY_CHARGE, CLEAR_BALANCE, FACTORY_RESET, POLLING_INTERVAL, DEVICE_STATUS, Happy_Hour, CLEAR_HAPPYHOUR, Happy_Day, EB_Terrif, DG_Terrif, Slave_ID, EB_Load_Setting, DG_Load_Setting, UNKNOWN_COMMAND};
 enum Action {RESTART_DEVICE, RELAY_ON_HIGH, RELAY_ON_LOW, RELAY_OFF_HIGH, RELAY_OFF_LOW, RELAY_ON, RELAY_OFF, RELAY_DEFAULT, LOAD_STATUS, GW_RELAY_STATUS, RELAY_STATUS, UNKNOWN_ACTION};
 enum Devicetype {GW_WIFI, ELM, WTM, UNKNOWN_DEVICE};
 
@@ -114,7 +113,7 @@ void buildDailyRechargePayload(JsonDocument& doc, bool success);
 void builddgterrifpayload(JsonDocument& doc, bool success);
 void buildSlaveIDPayload(JsonDocument& doc, bool success);
 void buildgwrelaypayload(JsonDocument& doc, bool success);
-void buildDeviceRelaypayload(JsonDocument& doc, const String& devicetype, const String& vendor, bool success);
+void buildDeviceRelaypayload(JsonDocument& doc, const String& devicetype, const String& vendor, uint8_t deviceID, bool success);
 void pretransmission();
 void posttransmission();
 void logMessage(const String& level, const char* format, ...);
@@ -126,12 +125,19 @@ void buildgwrelaystatuspayload(JsonDocument& doc, bool success);
 void buildrestartpayload(bool success);
 void defaultpayload(bool success);
 void elmLoadstatus(JsonDocument& doc);
-void elmRelaystatus(JsonDocument& doc);
+void elmRelaystatus(JsonDocument& doc, uint8_t deviceID);
 void buildelmrelaystatuspayload(JsonDocument& doc, bool success);
 void buildotaupdatepayload(JsonDocument& doc, bool success);
 void buildpolldelay(bool success);
 void initServerBaseFlag();
 void saveServerBaseFlag(uint8_t slaveID, bool value);
+
+void elmRelaystatus_single(JsonDocument& doc, uint8_t deviceID);
+void elmRelaystatus_multi(JsonDocument& doc, uint8_t deviceID);
+void publishHandshakePayload(JsonDocument& doc, uint8_t slave_id);
+
+void publishRelayStatusDefault(uint8_t deviceID, bool success);
+
 bool handleEBLoad(uint8_t deviceID, uint16_t load, const String& vendor);
 bool handleDGLoad(uint8_t deviceID, uint16_t load, const String& vendor);
 void buildEBLoadPayload(JsonDocument& doc, bool success);
