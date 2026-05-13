@@ -6,7 +6,8 @@
 #include "handleRS485.h"
 
 
-#define MAX_SUNSTAR_REGISTERS 4
+#define MAX_SUNSTAR_REGISTERS 3
+
 
 typedef struct Sunstar_s 
 {
@@ -16,7 +17,6 @@ typedef struct Sunstar_s
   int scaling_factor;
   DataType type;
 } Sunstar_t;
-
 
 extern Sunstar_t Sunstar_register_details[MAX_SUNSTAR_REGISTERS];
 
@@ -29,6 +29,8 @@ extern elm_max_slaves_array_t elm_max_slaves_array[MAX_SLAVES];
 
 extern volatile float* elm_value;
 
+void initSunstarSimulation();
 void readSunstar();
+
 
 #endif

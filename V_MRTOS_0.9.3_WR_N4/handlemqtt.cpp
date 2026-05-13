@@ -30,8 +30,6 @@ Commandtype getcommandtype(const String& type) {
   if(type == "DG_Terrif") return DG_Terrif;
   if(type == "Slave_ID") return Slave_ID;
   if(type == "FACTORY_RESET") return FACTORY_RESET;
-  if (type == "EB_Load_Setting") return EB_Load_Setting;
-  if (type == "DG_Load_Setting") return DG_Load_Setting;
   return UNKNOWN_COMMAND;
 }
 
@@ -89,7 +87,8 @@ DGTerrifHandle handleDGTerrif = {dgterrif};
 SlaveHandle handleSlave = {slaveid};
 
 
-// Handle incoming messages 
+
+// Handle incoming messages
 void messageHandler(String message) {
   if (xSemaphoreTake(rs485Semaphore, pdMS_TO_TICKS(10000)) == pdTRUE){
   StaticJsonDocument<512> cmnd;
@@ -121,26 +120,6 @@ void messageHandler(String message) {
     uint16_t newslaveid = cmd["New_Slave_ID"];
     int delayAWS = cmd["AWS_Interval"];
     int delayRS485 = cmd["RS485_Interval"];
-    
-    uint16_t eb_load = 0;
-    uint16_t dg_load = 0;
-
-    if (cmd.containsKey("EBLoad")) {
-        if (cmd["EBLoad"].is<const char*>()) {
-            eb_load = String(cmd["EBLoad"].as<const char*>()).toInt();
-        } else {
-            eb_load = cmd["EBLoad"].as<uint16_t>();
-        }
-    }
-
-    if (cmd.containsKey("DGLoad")) {
-        if (cmd["DGLoad"].is<const char*>()) {
-            dg_load = String(cmd["DGLoad"].as<const char*>()).toInt();
-        } else {
-            dg_load = cmd["DGLoad"].as<uint16_t>();
-        }
-    }
-        
 
     String mac_address = WiFi.macAddress();
 
@@ -151,6 +130,40 @@ void messageHandler(String message) {
       defaultpayload(false);
       continue;
     }
+
+  // -------- SERVER_BASE FLAG HANDLING --------
+  // if (cmd.containsKey("Server_Base"))
+  // {
+  //     // bool newFlag = cmd["Server_Base"];
+
+  //     // saveServerBaseFlag(newFlag);
+
+  //     bool newFlag = cmd["Server_Base"];
+  //     saveServerBaseFlag(deviceID, newFlag);
+
+  //     // StaticJsonDocument<128> doc;
+  //     // doc["Server_Base"] = server_base_flag;
+  //     // doc["success"] = true;
+
+  //     // char buf[128];
+  //     // serializeJson(doc, buf);
+  //     // String handshakeTopic = aws_pubtopic + "/handshake";
+  //     // client.publish(handshakeTopic.c_str(), buf);
+
+  //     StaticJsonDocument<128> doc;
+  //     doc["Device_ID"] = deviceID;
+  //     doc["Server_Base"] = server_base_flag[deviceID];
+  //     doc["success"] = true;
+
+  //     char buf[128];
+  //     serializeJson(doc, buf);
+
+  //     client.publish(aws_handshaketopic.c_str(), buf);
+
+
+  //     xSemaphoreGive(rs485Semaphore);   // 🔐 critical
+  //     return;
+  // }
 
     Commandtype cmdtype = getcommandtype(commandtype);
     Action action = getAction(actionstr);
@@ -242,14 +255,6 @@ void messageHandler(String message) {
           handleSlave[0](deviceID, newslaveid, vendor);
           break;
 
-      case EB_Load_Setting:
-          handleEBLoad(deviceID, eb_load, vendor);
-          break;
-
-      case DG_Load_Setting:
-          handleDGLoad(deviceID, dg_load, vendor);
-          break;
-
       case CLEAR_BALANCE:
         handlebalance[0](deviceID, vendor);
         break;
@@ -292,87 +297,6 @@ void messageHandler(String message) {
   }
 }
 
-bool handleEBLoad(uint8_t deviceID, uint16_t load, const String& vendor)
-{
-  StaticJsonDocument<200> doc;
-
-  if (vendor != "Sunstar") {
-    logMessage(ERROR, "EB Load: Unsupported vendor");
-    defaultpayload(false);
-    return false;
-  }
-
-  uint16_t value = (load >> 8) | (load << 8);   // 🔥 BYTE SWAP
-
-  node.begin(deviceID, Serial2);
-  node.preTransmission(pretransmission);
-  node.postTransmission(posttransmission);
-
-  uint8_t result = node.writeSingleRegister(0xA1B2, value);
-
-  if (result == node.ku8MBSuccess) {
-    logMessage(INFO, "EB Load set: Device %u → %u", deviceID, value);
-    buildEBLoadPayload(doc, true);
-  } else {
-    logMessage(ERROR, "EB Load set failed for Device %u", deviceID);
-    buildEBLoadPayload(doc, false);
-  }
-
-  String payload;
-  serializeJson(doc, payload);
-  client.publish(aws_handshaketopic.c_str(), payload.c_str());
-
-  return (result == node.ku8MBSuccess);
-}
-
-bool handleDGLoad(uint8_t deviceID, uint16_t load, const String& vendor)
-{
-  StaticJsonDocument<200> doc;
-
-  if (vendor != "Sunstar") {
-    logMessage(ERROR, "DG Load: Unsupported vendor");
-    defaultpayload(false);
-    return false;
-  }
-
-  uint16_t value = (load >> 8) | (load << 8);
-
-  node.begin(deviceID, Serial2);
-  node.preTransmission(pretransmission);
-  node.postTransmission(posttransmission);
-
-  uint8_t result = node.writeSingleRegister(0xA1B1, value);
-
-  if (result == node.ku8MBSuccess) {
-    logMessage(INFO, "DG Load set: Device %u → %u", deviceID, value);
-    buildDGLoadPayload(doc, true);
-  } else {
-    logMessage(ERROR, "DG Load set failed for Device %u", deviceID);
-    buildDGLoadPayload(doc, false);
-  }
-
-  String payload;
-  serializeJson(doc, payload);
-  client.publish(aws_handshaketopic.c_str(), payload.c_str());
-
-  return (result == node.ku8MBSuccess);
-}
-
-void buildEBLoadPayload(JsonDocument& doc, bool success)
-{
-  JsonObject status = doc.createNestedArray("EB_Load_Setting").createNestedObject();
-  status["Device_type"] = "ELM";
-  status["Vendor"] = "Sunstar";
-  status["Success"] = success;
-}
-
-void buildDGLoadPayload(JsonDocument& doc, bool success)
-{
-  JsonObject status = doc.createNestedArray("DG_Load_Setting").createNestedObject();
-  status["Device_type"] = "ELM";
-  status["Vendor"] = "Sunstar";
-  status["Success"] = success;
-}
 
 void checkgwrelaystatus() {
   StaticJsonDocument<200> doc;
@@ -455,6 +379,20 @@ void defaultpayload(bool success) {
   }
 }
 
+void publishHandshakePayload(JsonDocument& doc, uint8_t slave_id)
+{
+    String payload;
+    serializeJson(doc, payload);
+    String mac = WiFi.macAddress();
+    mac.replace(":", "");
+    mac.toLowerCase(); 
+
+    String topic = "msw/" + mac + "/" + String(slave_id) + "/pub/handshake";
+
+    client.publish(topic.c_str(), payload.c_str());
+}
+
+
 void checkELMstatus(uint8_t deviceID, const String& vendor, Action action) {
   StaticJsonDocument<200> doc;
 
@@ -474,7 +412,7 @@ void checkELMstatus(uint8_t deviceID, const String& vendor, Action action) {
       break;
 
     case RELAY_STATUS:
-      elmRelaystatus(doc);
+      elmRelaystatus(doc, deviceID);
       break;
 
     default:
@@ -483,7 +421,7 @@ void checkELMstatus(uint8_t deviceID, const String& vendor, Action action) {
   }
   String elm_payload;
   serializeJson(doc, elm_payload);
-  client.publish(aws_handshaketopic.c_str(), elm_payload.c_str());
+  publishHandshakePayload(doc, deviceID);
 }
 
 void elmLoadstatus(JsonDocument& doc) {
@@ -509,18 +447,52 @@ void elmLoadstatus(JsonDocument& doc) {
   }
 }
 
-void elmRelaystatus(JsonDocument& doc){
+void elmRelaystatus(JsonDocument& doc, uint8_t deviceID){
     if (isSinglePhaseMeter)
     {
-        elmRelaystatus_single(doc);   // Your single phase function
+        elmRelaystatus_single(doc, deviceID);   // Your single phase function
     }
     else
     {
-        elmRelaystatus_multi(doc);    // Your two/three phase function
+        elmRelaystatus_multi(doc, deviceID);    // Your two/three phase function
     }
 }
 
-void elmRelaystatus_single(JsonDocument& doc) {
+void buildelmrelaystatuspayload(JsonDocument& doc, uint8_t deviceID, bool success)
+{
+  JsonObject status = doc.createNestedArray("RELAY_STATUS").createNestedObject();
+
+  status["Device_type"] = "ELM";
+  status["Vendor"] = "Sunstar";
+  // status["Device_ID"] = deviceID;
+  status["Success"] = success;
+}
+
+void publishRelayStatusDefault(uint8_t deviceID, bool success)
+{
+  StaticJsonDocument<200> doc;
+
+  JsonArray dataArray = doc.createNestedArray("RELAY_STATUS");
+  JsonObject status = dataArray.createNestedObject();
+
+  status["Device_type"] = "ELM";
+  status["Vendor"] = "Sunstar";
+  // status["Device_ID"] = deviceID;
+  status["Success"] = success;
+
+  String payload;
+  serializeJson(doc, payload);
+
+  String mac = WiFi.macAddress();
+  mac.replace(":", "");
+  mac.toLowerCase(); 
+
+  String topic = "msw/" + mac + "/" + String(deviceID) + "/pub/handshake";
+
+  client.publish(topic.c_str(), payload.c_str());
+}
+
+void elmRelaystatus_single(JsonDocument& doc, uint8_t deviceID) {
   uint16_t result_relay_status = node.readHoldingRegisters(153, 1);
   
   Serial.println("-----------------This is single phase meter relay status-----------");
@@ -532,19 +504,19 @@ void elmRelaystatus_single(JsonDocument& doc) {
 
     if (combinedValue == 0) {
       logMessage(INFO, "ELM Relay is Off");
-      buildelmrelaystatuspayload(doc, false);
+      buildelmrelaystatuspayload(doc, deviceID,  false);
     } else if (combinedValue == 1) {
       logMessage(INFO, "ELM Relay is On");
-      buildelmrelaystatuspayload(doc, true);
+      buildelmrelaystatuspayload(doc, deviceID, true);
     }
   } else {
     logMessage(ERROR, "No Response for ELM Relay status : %X", result_relay_status);
-    defaultpayload(false);
+    publishRelayStatusDefault(deviceID, false);
     return;
   }
 }
 
-void elmRelaystatus_multi(JsonDocument& doc) {
+void elmRelaystatus_multi(JsonDocument& doc, uint8_t deviceID) {
     bool relayOn = false;
     bool loadOn = false;
 
@@ -580,22 +552,22 @@ void elmRelaystatus_multi(JsonDocument& doc) {
     // 3. OR condition
     if (relayOn || loadOn) {
         logMessage(INFO, "ELM Active (Relay or Load ON)");
-        buildelmrelaystatuspayload(doc, true);
+        buildelmrelaystatuspayload(doc, deviceID, true);
     } else {
         logMessage(INFO, "ELM Inactive (Both OFF)");
-        buildelmrelaystatuspayload(doc, false);
+        buildelmrelaystatuspayload(doc, deviceID, false);
     }
 }
 
 
 
 
-void buildelmrelaystatuspayload(JsonDocument& doc, bool success) {
-  JsonObject status = doc.createNestedArray("RELAY_STATUS").createNestedObject();
-  status["Device_type"] = "ELM";
-  status["Vendor"] = "Sunstar";
-  status["Success"] = success;
-}
+// void buildelmrelaystatuspayload(JsonDocument& doc, bool success) {
+//   JsonObject status = doc.createNestedArray("RELAY_STATUS").createNestedObject();
+//   status["Device_type"] = "ELM";
+//   status["Vendor"] = "Sunstar";
+//   status["Success"] = success;
+// }
 
 void buildELMStatusPayload(JsonDocument& doc, bool load, bool success) {
   JsonObject status = doc.createNestedArray("LOAD_STATUS").createNestedObject();
@@ -1192,10 +1164,10 @@ void handleELMrelay(uint8_t deviceID, const String& vendor, Action action) {
 
         if (resulton == node.ku8MBSuccess) {
           logMessage(INFO, "ELM Sunstar Relay for Device ID %u turned on", deviceID);
-          buildDeviceRelaypayload(doc, "ELM", "Sunstar", true);
+          buildDeviceRelaypayload(doc, "ELM", "Sunstar", deviceID, true);
         } else {
           logMessage(ERROR, "Could not turn on ELM Sunstar Relay for Device ID %u: %X", deviceID, resulton);
-          buildDeviceRelaypayload(doc, "ELM", "Sunstar", false);
+          buildDeviceRelaypayload(doc, "ELM", "Sunstar", deviceID, false);
         }
       break;
 
@@ -1205,10 +1177,10 @@ void handleELMrelay(uint8_t deviceID, const String& vendor, Action action) {
 
         if (resultoff == node.ku8MBSuccess) {
           logMessage(INFO, "ELM Sunstar Relay for Device ID %u turned off", deviceID);
-          buildDeviceRelaypayload(doc, "ELM", "Sunstar", true);
+          buildDeviceRelaypayload(doc, "ELM", "Sunstar", deviceID, true);
         } else {
           logMessage(ERROR, "Could not turn off ELM Sunstar Relay for Device ID %u: %X", deviceID, resultoff);
-          buildDeviceRelaypayload(doc, "ELM", "Sunstar", false);
+          buildDeviceRelaypayload(doc, "ELM", "Sunstar", deviceID, false);
         }
 
       break;
@@ -1219,10 +1191,10 @@ void handleELMrelay(uint8_t deviceID, const String& vendor, Action action) {
 
         if (resultoff == node.ku8MBSuccess) {
           logMessage(INFO, "ELM Sunstar Relay for Device ID %u turned off", deviceID);
-          buildDeviceRelaypayload(doc, "ELM", "Sunstar", true);
+          buildDeviceRelaypayload(doc, "ELM", "Sunstar", deviceID, true);
         } else {
           logMessage(ERROR, "Could not turn off ELM Sunstar Relay for Device ID %u: %X", deviceID, resultoff);
-          buildDeviceRelaypayload(doc, "ELM", "Sunstar", false);
+          buildDeviceRelaypayload(doc, "ELM", "Sunstar", deviceID, false);
         }
 
         delay(50);
@@ -1232,28 +1204,28 @@ void handleELMrelay(uint8_t deviceID, const String& vendor, Action action) {
         if(resultoffd == node.ku8MBSuccess)
         {
             logMessage(INFO,"ELM Sunstar Relay for Device ID %u set to default",deviceID);
-            buildDeviceRelaypayload(doc, "ELM", "Sunstar", true);
+            buildDeviceRelaypayload(doc, "ELM", "Sunstar", deviceID, true);
         } else {
             logMessage(ERROR,"Could not Set the ELM Sunstar Relay to default for Device ID %u: %X",deviceID,resultoffd);
-            buildDeviceRelaypayload(doc, "ELM", "Sunstar", false);
+            buildDeviceRelaypayload(doc, "ELM", "Sunstar", deviceID, false);
           }
       break;
 
       case UNKNOWN_ACTION:
       default:
         logMessage(ERROR, "Unknown action");
-        buildDeviceRelaypayload(doc, "ELM", "Sunstar", false);
+        buildDeviceRelaypayload(doc, "ELM", "Sunstar", deviceID, false);
         break;
     }
 
   } else {
     logMessage(ERROR, "Vendor not supported for ELM");
-    buildDeviceRelaypayload(doc, "ELM", "Sunstar", false);
+    buildDeviceRelaypayload(doc, "ELM", "Sunstar", deviceID, false);
   }
 
   String payload;
   serializeJson(doc, payload);
-  client.publish(aws_handshaketopic.c_str(), payload.c_str());
+  publishHandshakePayload(doc, deviceID);
 }
 
 void handleWTMrelay(uint8_t deviceID, const String& vendor, Action action) {
@@ -1272,10 +1244,10 @@ void handleWTMrelay(uint8_t deviceID, const String& vendor, Action action) {
 
         if (resultonamax == node.ku8MBSuccess) {
           logMessage(INFO, "WTM Accumax Relay for Device ID %u turned on", deviceID);
-          buildDeviceRelaypayload(doc, "WTM", "Accumax", true);
+          buildDeviceRelaypayload(doc, "WTM", "Accumax", deviceID, true);
         } else {
           logMessage(ERROR, "Could not turn on WTM Accumax Relay for Device ID %u: %X", deviceID, resultonamax);
-          buildDeviceRelaypayload(doc, "WTM", "Accumax", false);
+          buildDeviceRelaypayload(doc, "WTM", "Accumax", deviceID, false);
         }
         break;
 
@@ -1285,17 +1257,17 @@ void handleWTMrelay(uint8_t deviceID, const String& vendor, Action action) {
 
         if (resultoffamax == node.ku8MBSuccess) {
           logMessage(INFO, "WTM Accumax Relay for Device ID %u turned off", deviceID);
-          buildDeviceRelaypayload(doc, "WTM", "Accumax", true);
+          buildDeviceRelaypayload(doc, "WTM", "Accumax", deviceID, true);
         } else {
           logMessage(ERROR, "Could not turn off WTM Accumax Relay for Device ID %u: %X", deviceID, resultoffamax);
-          buildDeviceRelaypayload(doc, "WTM", "Accumax", false);
+          buildDeviceRelaypayload(doc, "WTM", "Accumax", deviceID, false);
         }
         break;
 
       case UNKNOWN_ACTION:
       default:
         logMessage(ERROR, "Unknown action");
-        buildDeviceRelaypayload(doc, "WTM", "Accumax", false);
+        buildDeviceRelaypayload(doc, "WTM", "Accumax", deviceID, false);
         break;
     }
   } else if (vendor == "Labtech") {
@@ -1310,10 +1282,10 @@ void handleWTMrelay(uint8_t deviceID, const String& vendor, Action action) {
 
         if (resultonltech == node.ku8MBSuccess) {
           logMessage(INFO, "WTM Labtech Relay for Device ID %u turned on", deviceID);
-          buildDeviceRelaypayload(doc, "WTM", "Labtech", true);
+          buildDeviceRelaypayload(doc, "WTM", "Labtech", deviceID, true);
         } else {
           logMessage(ERROR, "Could not turn on WTM Labtech Relay for Device ID %u: %X", deviceID, resultonltech);
-          buildDeviceRelaypayload(doc, "WTM", "Labtech", false);
+          buildDeviceRelaypayload(doc, "WTM", "Labtech", deviceID, false);
         }
         break;
 
@@ -1323,32 +1295,47 @@ void handleWTMrelay(uint8_t deviceID, const String& vendor, Action action) {
 
         if (resultoffltech == node.ku8MBSuccess) {
           logMessage(INFO, "WTM Labtech Relay for Device ID %u turned off", deviceID);
-          buildDeviceRelaypayload(doc, "WTM", "Labtech", true);
+          buildDeviceRelaypayload(doc, "WTM", "Labtech", deviceID, true);
         } else {
           logMessage(ERROR, "Could not turn off WTM Labtech Relay for Device ID %u: %X", deviceID, resultoffltech);
-          buildDeviceRelaypayload(doc, "WTM", "Labtech", false);
+          buildDeviceRelaypayload(doc, "WTM", "Labtech", deviceID, false);
         }
         break;
 
       case UNKNOWN_ACTION:
       default:
         logMessage(ERROR, "Unknown action");
-        buildDeviceRelaypayload(doc, "WTM", "Labtech", false);
+        buildDeviceRelaypayload(doc, "WTM", "Labtech", deviceID, false);
         break;
     }
   } else {
     logMessage(ERROR, "Unknown vendor for WTM");
-    buildDeviceRelaypayload(doc, "WTM", "Labtech", false);
+    buildDeviceRelaypayload(doc, "WTM", "Labtech", deviceID, false);
   }
   String payload;
   serializeJson(doc, payload);
   client.publish(aws_handshaketopic.c_str(), payload.c_str());
 }
 
-void buildDeviceRelaypayload(JsonDocument& doc, const String& devicetype, const String& vendor, bool success) {
+// void buildDeviceRelaypayload(JsonDocument& doc, const String& devicetype, const String& vendor, bool success) {
+//   JsonObject status = doc.createNestedArray("RELAY_CONTROL").createNestedObject();
+//   status["Device_type"] = devicetype;
+//   status["Vendor"] = vendor;
+//   status["Success"] = success;
+// }
+
+
+void buildDeviceRelaypayload(JsonDocument& doc,
+                             const String& devicetype,
+                             const String& vendor,
+                             uint8_t slave_id,
+                             bool success)
+{
   JsonObject status = doc.createNestedArray("RELAY_CONTROL").createNestedObject();
+
   status["Device_type"] = devicetype;
   status["Vendor"] = vendor;
+  // status["Device_ID"] = slave_id;
   status["Success"] = success;
 }
 
