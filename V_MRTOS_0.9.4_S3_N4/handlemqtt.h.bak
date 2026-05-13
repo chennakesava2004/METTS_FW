@@ -21,8 +21,6 @@ extern bool server_base_flag[MAX_SLAVES + 1];
 
 extern SemaphoreHandle_t rs485Semaphore;
 
-void elmRelaystatus_single(JsonDocument& doc);
-void elmRelaystatus_multi(JsonDocument& doc) ;
 
 #define RELAY_PIN 26
 

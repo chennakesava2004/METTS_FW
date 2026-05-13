@@ -43,7 +43,7 @@
 
 #define WDT_TIMEOUT 600
 
-#define FW_VERSION_FULL "V_MRTOS_0.9.3_S3_N4"
+#define FW_VERSION_FULL "V_MRTOS_0.9.4_S3_N4"
 #define DEVICE_BOARD "S3"  // WR or S3
 
 const esp_task_wdt_config_t wdt_config = {
@@ -2951,10 +2951,10 @@ void loop() {
   esp_task_wdt_reset();
 
   // Debug heartbeat
-  if (millis() - lastPrint > 2000) {
-    Serial.printf("[Loop alive] %lu ms\n", millis());
-    lastPrint = millis();
-  }
+  // if (millis() - lastPrint > 2000) {
+  //   Serial.printf("[Loop alive] %lu ms\n", millis());
+  //   lastPrint = millis();
+  // }
 
   // MQTT keep-alive (non-blocking)
   if (client.connected()) {
