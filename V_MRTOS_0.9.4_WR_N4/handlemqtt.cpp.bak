@@ -30,6 +30,8 @@ Commandtype getcommandtype(const String& type) {
   if(type == "DG_Terrif") return DG_Terrif;
   if(type == "Slave_ID") return Slave_ID;
   if(type == "FACTORY_RESET") return FACTORY_RESET;
+  if (type == "EB_Load_Setting") return EB_Load_Setting;
+  if (type == "DG_Load_Setting") return DG_Load_Setting;
   return UNKNOWN_COMMAND;
 }
 
@@ -121,6 +123,24 @@ void messageHandler(String message) {
     int delayAWS = cmd["AWS_Interval"];
     int delayRS485 = cmd["RS485_Interval"];
 
+    uint16_t eb_load = 0;
+    uint16_t dg_load = 0;
+
+    if (cmd.containsKey("EBLoad")) {
+        if (cmd["EBLoad"].is<const char*>()) {
+            eb_load = String(cmd["EBLoad"].as<const char*>()).toInt();
+        } else {
+            eb_load = cmd["EBLoad"].as<uint16_t>();
+        }
+    }
+
+    if (cmd.containsKey("DGLoad")) {
+        if (cmd["DGLoad"].is<const char*>()) {
+            dg_load = String(cmd["DGLoad"].as<const char*>()).toInt();
+        } else {
+            dg_load = cmd["DGLoad"].as<uint16_t>();
+        }
+    }
     String mac_address = WiFi.macAddress();
 
     if (serialno == mac_address) {
@@ -255,6 +275,14 @@ void messageHandler(String message) {
           handleSlave[0](deviceID, newslaveid, vendor);
           break;
 
+      case EB_Load_Setting:
+          handleEBLoad(deviceID, eb_load, vendor);
+          break;
+
+      case DG_Load_Setting:
+          handleDGLoad(deviceID, dg_load, vendor);
+          break;
+
       case CLEAR_BALANCE:
         handlebalance[0](deviceID, vendor);
         break;
@@ -295,6 +323,89 @@ void messageHandler(String message) {
   else {
       logMessage(ERROR, "Failed to get RS485 semaphore in messageHandler");
   }
+}
+
+
+bool handleEBLoad(uint8_t deviceID, uint16_t load, const String& vendor)
+{
+  StaticJsonDocument<200> doc;
+
+  if (vendor != "Sunstar") {
+    logMessage(ERROR, "EB Load: Unsupported vendor");
+    defaultpayload(false);
+    return false;
+  }
+
+  uint16_t value = (load >> 8) | (load << 8);   // 🔥 BYTE SWAP
+
+  node.begin(deviceID, Serial2);
+  node.preTransmission(pretransmission);
+  node.postTransmission(posttransmission);
+
+  uint8_t result = node.writeSingleRegister(0xA1B2, value);
+
+  if (result == node.ku8MBSuccess) {
+    logMessage(INFO, "EB Load set: Device %u → %u", deviceID, value);
+    buildEBLoadPayload(doc, true);
+  } else {
+    logMessage(ERROR, "EB Load set failed for Device %u", deviceID);
+    buildEBLoadPayload(doc, false);
+  }
+
+  String payload;
+  serializeJson(doc, payload);
+  client.publish(aws_handshaketopic.c_str(), payload.c_str());
+
+  return (result == node.ku8MBSuccess);
+}
+
+bool handleDGLoad(uint8_t deviceID, uint16_t load, const String& vendor)
+{
+  StaticJsonDocument<200> doc;
+
+  if (vendor != "Sunstar") {
+    logMessage(ERROR, "DG Load: Unsupported vendor");
+    defaultpayload(false);
+    return false;
+  }
+
+  uint16_t value = (load >> 8) | (load << 8);
+
+  node.begin(deviceID, Serial2);
+  node.preTransmission(pretransmission);
+  node.postTransmission(posttransmission);
+
+  uint8_t result = node.writeSingleRegister(0xA1B1, value);
+
+  if (result == node.ku8MBSuccess) {
+    logMessage(INFO, "DG Load set: Device %u → %u", deviceID, value);
+    buildDGLoadPayload(doc, true);
+  } else {
+    logMessage(ERROR, "DG Load set failed for Device %u", deviceID);
+    buildDGLoadPayload(doc, false);
+  }
+
+  String payload;
+  serializeJson(doc, payload);
+  client.publish(aws_handshaketopic.c_str(), payload.c_str());
+
+  return (result == node.ku8MBSuccess);
+}
+
+void buildEBLoadPayload(JsonDocument& doc, bool success)
+{
+  JsonObject status = doc.createNestedArray("EB_Load_Setting").createNestedObject();
+  status["Device_type"] = "ELM";
+  status["Vendor"] = "Sunstar";
+  status["Success"] = success;
+}
+
+void buildDGLoadPayload(JsonDocument& doc, bool success)
+{
+  JsonObject status = doc.createNestedArray("DG_Load_Setting").createNestedObject();
+  status["Device_type"] = "ELM";
+  status["Vendor"] = "Sunstar";
+  status["Success"] = success;
 }
 
 
@@ -558,8 +669,6 @@ void elmRelaystatus_multi(JsonDocument& doc, uint8_t deviceID) {
         buildelmrelaystatuspayload(doc, deviceID, false);
     }
 }
-
-
 
 
 // void buildelmrelaystatuspayload(JsonDocument& doc, bool success) {
