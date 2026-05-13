@@ -43,7 +43,7 @@
 
 #define WDT_TIMEOUT 600
 
-#define FW_VERSION_FULL "V_MRTOS_0.9.1_WR_N4"
+#define FW_VERSION_FULL "V_MRTOS_0.9.2_WR_N4"
 #define DEVICE_BOARD "WR"  // WR or S3
 
 const esp_task_wdt_config_t wdt_config = {
