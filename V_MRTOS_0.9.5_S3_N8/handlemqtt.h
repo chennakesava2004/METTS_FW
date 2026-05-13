@@ -14,7 +14,7 @@
 #include "freertos\semphr.h"
 
 
-#define MAX_SLAVES 50
+#define MAX_SLAVES 75
 
 // -------- Server_Base Flag --------
 extern bool server_base_flag[MAX_SLAVES + 1];

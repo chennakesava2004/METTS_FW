@@ -6,7 +6,7 @@
 #include "handleRS485.h"
 
 
-#define MAX_SUNSTAR_REGISTERS 4
+#define MAX_SUNSTAR_REGISTERS 3
 
 typedef struct Sunstar_s 
 {

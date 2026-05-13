@@ -30,7 +30,7 @@ Sunstar_t Sunstar_register_details[MAX_SUNSTAR_REGISTERS] =
     // {"Import Reactive", 186, "V32", 1000, INT},
     // {"Import Apparent", 184, "V34", 1000, INT},
     // {"Export Apparent", 185, "V35", 1000, INT},
-    {"Maintance Charge", 163, "V36", 1000, INT},
+    // {"Maintance Charge", 163, "V36", 1000, INT},
     {"Balance Amount", 162, "V37", 100, INT}
     // {"EB R Phase LOAD SETTING", 193, 100},
     // {"EB Y Phase LOAD SETTING", 194, 100},

@@ -43,7 +43,7 @@
 
 #define WDT_TIMEOUT 600
 
-#define FW_VERSION_FULL "V_MRTOS_0.9.4_S3_N8"
+#define FW_VERSION_FULL "V_MRTOS_0.9.5_S3_N8"
 #define DEVICE_BOARD "S3"  // WR or S3
 
 const esp_task_wdt_config_t wdt_config = {
@@ -169,8 +169,8 @@ char buffer8[256];
 
 //Default delays for Tasks
 int defaultDelay = 1;
-int delayAWS = defaultDelay;
-int delayRS485 = defaultDelay;
+int delayAWS = 6;
+int delayRS485 = 3;
 
 TaskHandle_t sendToAWSTaskHandle = NULL;
 TaskHandle_t rs485_rwTaskHandle = NULL;
@@ -3861,7 +3861,7 @@ String gatewaystatus() {
   nested9["WiFi_Signal_Strength: "] = String(WiFi.RSSI()) + "dBm";
   nested9["WiFi_IP: "] = WiFi.localIP().toString();
   nested9["MAC_Address: "] = WiFi.macAddress();
-  nested9["AWS_ThingName: "] = thingName;
+  // nested9["AWS_ThingName: "] = thingName;
   nested9["WiFi_Disconnection_count: "] = error_counter.wifi_connect_fail;
   nested9["AWS_Disconnection_count: "] = error_counter.aws_connect_fail;
 

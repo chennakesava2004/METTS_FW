@@ -4,7 +4,7 @@
 #include <Arduino.h>
 #include <ModbusMaster.h>
 
-#define MAX_SLAVES 50
+#define MAX_SLAVES 75
 #define MAX_AMAX_REGISTERS 3
 #define MAX_LTECH_REGISTERS 2
 #define MAX_LTECHDN50_REGISTERS 2
