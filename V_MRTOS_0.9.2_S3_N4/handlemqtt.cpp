@@ -30,6 +30,8 @@ Commandtype getcommandtype(const String& type) {
   if(type == "DG_Terrif") return DG_Terrif;
   if(type == "Slave_ID") return Slave_ID;
   if(type == "FACTORY_RESET") return FACTORY_RESET;
+  if (type == "EB_Load_Setting") return EB_Load_Setting;
+  if (type == "DG_Load_Setting") return DG_Load_Setting;
   return UNKNOWN_COMMAND;
 }
 
@@ -87,8 +89,7 @@ DGTerrifHandle handleDGTerrif = {dgterrif};
 SlaveHandle handleSlave = {slaveid};
 
 
-
-// Handle incoming messages
+// Handle incoming messages 
 void messageHandler(String message) {
   if (xSemaphoreTake(rs485Semaphore, pdMS_TO_TICKS(10000)) == pdTRUE){
   StaticJsonDocument<512> cmnd;
@@ -120,6 +121,26 @@ void messageHandler(String message) {
     uint16_t newslaveid = cmd["New_Slave_ID"];
     int delayAWS = cmd["AWS_Interval"];
     int delayRS485 = cmd["RS485_Interval"];
+    
+    uint16_t eb_load = 0;
+    uint16_t dg_load = 0;
+
+    if (cmd.containsKey("EBLoad")) {
+        if (cmd["EBLoad"].is<const char*>()) {
+            eb_load = String(cmd["EBLoad"].as<const char*>()).toInt();
+        } else {
+            eb_load = cmd["EBLoad"].as<uint16_t>();
+        }
+    }
+
+    if (cmd.containsKey("DGLoad")) {
+        if (cmd["DGLoad"].is<const char*>()) {
+            dg_load = String(cmd["DGLoad"].as<const char*>()).toInt();
+        } else {
+            dg_load = cmd["DGLoad"].as<uint16_t>();
+        }
+    }
+        
 
     String mac_address = WiFi.macAddress();
 
@@ -130,40 +151,6 @@ void messageHandler(String message) {
       defaultpayload(false);
       continue;
     }
-
-  // -------- SERVER_BASE FLAG HANDLING --------
-  // if (cmd.containsKey("Server_Base"))
-  // {
-  //     // bool newFlag = cmd["Server_Base"];
-
-  //     // saveServerBaseFlag(newFlag);
-
-  //     bool newFlag = cmd["Server_Base"];
-  //     saveServerBaseFlag(deviceID, newFlag);
-
-  //     // StaticJsonDocument<128> doc;
-  //     // doc["Server_Base"] = server_base_flag;
-  //     // doc["success"] = true;
-
-  //     // char buf[128];
-  //     // serializeJson(doc, buf);
-  //     // String handshakeTopic = aws_pubtopic + "/handshake";
-  //     // client.publish(handshakeTopic.c_str(), buf);
-
-  //     StaticJsonDocument<128> doc;
-  //     doc["Device_ID"] = deviceID;
-  //     doc["Server_Base"] = server_base_flag[deviceID];
-  //     doc["success"] = true;
-
-  //     char buf[128];
-  //     serializeJson(doc, buf);
-
-  //     client.publish(aws_handshaketopic.c_str(), buf);
-
-
-  //     xSemaphoreGive(rs485Semaphore);   // 🔐 critical
-  //     return;
-  // }
 
     Commandtype cmdtype = getcommandtype(commandtype);
     Action action = getAction(actionstr);
@@ -255,6 +242,14 @@ void messageHandler(String message) {
           handleSlave[0](deviceID, newslaveid, vendor);
           break;
 
+      case EB_Load_Setting:
+          handleEBLoad(deviceID, eb_load, vendor);
+          break;
+
+      case DG_Load_Setting:
+          handleDGLoad(deviceID, dg_load, vendor);
+          break;
+
       case CLEAR_BALANCE:
         handlebalance[0](deviceID, vendor);
         break;
@@ -297,6 +292,87 @@ void messageHandler(String message) {
   }
 }
 
+bool handleEBLoad(uint8_t deviceID, uint16_t load, const String& vendor)
+{
+  StaticJsonDocument<200> doc;
+
+  if (vendor != "Sunstar") {
+    logMessage(ERROR, "EB Load: Unsupported vendor");
+    defaultpayload(false);
+    return false;
+  }
+
+  uint16_t value = (load >> 8) | (load << 8);   // 🔥 BYTE SWAP
+
+  node.begin(deviceID, Serial2);
+  node.preTransmission(pretransmission);
+  node.postTransmission(posttransmission);
+
+  uint8_t result = node.writeSingleRegister(0xA1B2, value);
+
+  if (result == node.ku8MBSuccess) {
+    logMessage(INFO, "EB Load set: Device %u → %u", deviceID, value);
+    buildEBLoadPayload(doc, true);
+  } else {
+    logMessage(ERROR, "EB Load set failed for Device %u", deviceID);
+    buildEBLoadPayload(doc, false);
+  }
+
+  String payload;
+  serializeJson(doc, payload);
+  client.publish(aws_handshaketopic.c_str(), payload.c_str());
+
+  return (result == node.ku8MBSuccess);
+}
+
+bool handleDGLoad(uint8_t deviceID, uint16_t load, const String& vendor)
+{
+  StaticJsonDocument<200> doc;
+
+  if (vendor != "Sunstar") {
+    logMessage(ERROR, "DG Load: Unsupported vendor");
+    defaultpayload(false);
+    return false;
+  }
+
+  uint16_t value = (load >> 8) | (load << 8);
+
+  node.begin(deviceID, Serial2);
+  node.preTransmission(pretransmission);
+  node.postTransmission(posttransmission);
+
+  uint8_t result = node.writeSingleRegister(0xA1B1, value);
+
+  if (result == node.ku8MBSuccess) {
+    logMessage(INFO, "DG Load set: Device %u → %u", deviceID, value);
+    buildDGLoadPayload(doc, true);
+  } else {
+    logMessage(ERROR, "DG Load set failed for Device %u", deviceID);
+    buildDGLoadPayload(doc, false);
+  }
+
+  String payload;
+  serializeJson(doc, payload);
+  client.publish(aws_handshaketopic.c_str(), payload.c_str());
+
+  return (result == node.ku8MBSuccess);
+}
+
+void buildEBLoadPayload(JsonDocument& doc, bool success)
+{
+  JsonObject status = doc.createNestedArray("EB_Load_Setting").createNestedObject();
+  status["Device_type"] = "ELM";
+  status["Vendor"] = "Sunstar";
+  status["Success"] = success;
+}
+
+void buildDGLoadPayload(JsonDocument& doc, bool success)
+{
+  JsonObject status = doc.createNestedArray("DG_Load_Setting").createNestedObject();
+  status["Device_type"] = "ELM";
+  status["Vendor"] = "Sunstar";
+  status["Success"] = success;
+}
 
 void checkgwrelaystatus() {
   StaticJsonDocument<200> doc;
