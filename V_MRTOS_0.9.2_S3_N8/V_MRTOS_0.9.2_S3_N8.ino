@@ -43,7 +43,7 @@
 
 #define WDT_TIMEOUT 600
 
-#define FW_VERSION_FULL "V_MRTOS_0.9.0_S3_N8"
+#define FW_VERSION_FULL "V_MRTOS_0.9.2_S3_N8"
 #define DEVICE_BOARD "S3"  // WR or S3
 
 const esp_task_wdt_config_t wdt_config = {
@@ -320,6 +320,42 @@ bool isFirmwareCompatible(const String& filename) {
   Serial.println("Firmware accepted");
   return true;
 }
+
+
+bool changeSlaveID_Local(uint8_t deviceID, uint16_t newSlaveID, const String& vendor)
+{
+  if (vendor != "Sunstar") {
+    logMessage(ERROR, "Unsupported vendor");
+    return false;
+  }
+
+  bool status = false;
+
+  if (xSemaphoreTake(rs485Semaphore, pdMS_TO_TICKS(2000)) == pdTRUE) {
+
+    node.begin(deviceID, Serial2);
+    node.preTransmission(pretransmission);
+    node.postTransmission(posttransmission);
+
+    uint8_t result = node.writeSingleRegister(SLAVE_ID_OFFSET, newSlaveID);
+
+    if (result == node.ku8MBSuccess) {
+      logMessage(INFO, "Slave ID updated: Old=%u → New=%u", deviceID, newSlaveID);
+      status = true;
+    } else {
+      logMessage(ERROR, "Slave ID update failed for Device ID %u", deviceID);
+      status = false;
+    }
+
+    xSemaphoreGive(rs485Semaphore);
+  } else {
+    logMessage(ERROR, "RS485 busy, could not change Slave ID");
+    status = false;
+  }
+
+  return status;
+}
+
 
 void saveTwoCredentials(String ssid1, String password1, String ssid2, String password2) {
   EEPROM.begin(128);  // Ensure EEPROM size is enough
@@ -1028,6 +1064,30 @@ const char html[] PROGMEM = R"=====(
       
       <input type="submit" value="Submit">
     </form>
+    
+    <hr>
+    <h2>Change Slave ID</h2>
+
+    <form id="changeSlaveForm">
+      
+      <label>Old Slave ID (Default: 170):</label>
+      <input type="number" name="oldId" value="170" required>
+
+      <label>New Slave ID:</label>
+      <input type="number" name="newId" required>
+
+      <label>Vendor:</label>
+      <select name="vendor">
+        <option value="Sunstar">Sunstar</option>
+      </select>
+
+      <br><br>
+      <button type="submit">Update Slave ID</button>
+
+    </form>
+
+    <p id="slaveStatus" style="font-weight:bold; margin-top:10px;"></p>
+
     </div>
 
     <div id="esp32_control" class="tabcontent">
@@ -1220,9 +1280,36 @@ const char html[] PROGMEM = R"=====(
         }
       }
 
-    </script>
+    document.getElementById("changeSlaveForm").addEventListener("submit", function(e) {
+      e.preventDefault();
 
-   <script>
+      const formData = new FormData(this);
+
+      const statusEl = document.getElementById("slaveStatus");
+      statusEl.style.color = "#044182";
+      statusEl.innerText = "Processing... Please wait";
+
+      fetch("/changeSlaveID", {
+        method: "POST",
+        body: formData
+      })
+      .then(res => res.text())
+      .then(data => {
+
+        if (data.startsWith("SUCCESS")) {
+          statusEl.style.color = "green";
+        } else {
+          statusEl.style.color = "red";
+        }
+
+        statusEl.innerText = data;
+      })
+      .catch(err => {
+        statusEl.style.color = "red";
+        statusEl.innerText = "ERROR: Communication failure with device.";
+      });
+    });
+
     function clearEEPROM() {
       fetch('/cleareeprom?nocache=' + Date.now(), { method: 'GET' })
         .then(res => res.text())
@@ -2395,6 +2482,29 @@ void server_on() {
 
   server.on("/setRegisters", HTTP_POST, [](AsyncWebServerRequest* request) {
     handleSlaveID(request);
+  });
+
+  server.on("/changeSlaveID", HTTP_POST, [](AsyncWebServerRequest* request) {
+
+    if (request->hasParam("oldId", true) &&
+        request->hasParam("newId", true) &&
+        request->hasParam("vendor", true)) {
+
+      uint8_t oldId = request->getParam("oldId", true)->value().toInt();
+      uint16_t newId = request->getParam("newId", true)->value().toInt();
+      String vendor = request->getParam("vendor", true)->value();
+
+      bool result = changeSlaveID_Local(oldId, newId, vendor);
+
+      if (result) {
+        request->send(200, "text/plain", "SUCCESS: Slave ID updated successfully.");
+      } else {
+        request->send(200, "text/plain", "ERROR: Failed to update Slave ID. Check device connection.");
+      }
+
+    } else {
+      request->send(400, "text/plain", "Invalid request parameters.");
+    }
   });
 
   server.on("/removeSlaveId", HTTP_POST, [](AsyncWebServerRequest* request) {

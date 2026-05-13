@@ -79,7 +79,7 @@ extern PubSubClient client;
 extern bool relaystatus;
 
 //ENUMs for mqtt handling
-enum Commandtype { RELAY_CONTROL, FIRMWARE_UPDATE, RECHARGE_BALANCE, DAILY_CHARGE, CLEAR_BALANCE, FACTORY_RESET, POLLING_INTERVAL, DEVICE_STATUS, Happy_Hour, CLEAR_HAPPYHOUR, Happy_Day, EB_Terrif, DG_Terrif, Slave_ID, UNKNOWN_COMMAND};
+enum Commandtype { RELAY_CONTROL, FIRMWARE_UPDATE, RECHARGE_BALANCE, DAILY_CHARGE, CLEAR_BALANCE, FACTORY_RESET, POLLING_INTERVAL, DEVICE_STATUS, Happy_Hour, CLEAR_HAPPYHOUR, Happy_Day, EB_Terrif, DG_Terrif, Slave_ID, UNKNOWN_COMMAND, EB_Load_Setting, DG_Load_Setting};
 enum Action {RESTART_DEVICE, RELAY_ON_HIGH, RELAY_ON_LOW, RELAY_OFF_HIGH, RELAY_OFF_LOW, RELAY_ON, RELAY_OFF, RELAY_DEFAULT, LOAD_STATUS, GW_RELAY_STATUS, RELAY_STATUS, UNKNOWN_ACTION};
 enum Devicetype {GW_WIFI, ELM, WTM, UNKNOWN_DEVICE};
 
@@ -132,5 +132,9 @@ void buildotaupdatepayload(JsonDocument& doc, bool success);
 void buildpolldelay(bool success);
 void initServerBaseFlag();
 void saveServerBaseFlag(uint8_t slaveID, bool value);
+bool handleEBLoad(uint8_t deviceID, uint16_t load, const String& vendor);
+bool handleDGLoad(uint8_t deviceID, uint16_t load, const String& vendor);
+void buildEBLoadPayload(JsonDocument& doc, bool success);
+void buildDGLoadPayload(JsonDocument& doc, bool success);
 
 #endif 
